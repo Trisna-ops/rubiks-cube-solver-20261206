@@ -1,25 +1,87 @@
-// Kociemba two-phase solver derived from cubejs 1.3.2, ported to ES modules with deterministic node-budget search.
-// Copyright (c) 2013-2017 Petri Lehtinen; Copyright (c) 2018 Ludovic Fernandez; MIT, see NOTICE.
-// Tables and search are local code; no runtime network or installed dependencies.
+// make.fun's two-phase solver for rubiks-cube-solver-01: Herbert Kociemba's algorithm as cubejs 1.3.2 implements it
+// (src/solve.coffee: its coordinates, move tables, pruning tables and move restrictions; MIT, "Copyright (c)
+// 2013-2017 Petri Lehtinen <petri@digip.org>", "Copyright (c) 2018 Ludovic Fernandez"), ported to an ES module on
+// typed arrays, with one change of driver: solve() keeps searching after its first solution for shorter ones, as
+// Kociemba's own Cube Explorer does, until a node budget is spent. Deterministic: it counts nodes, never the clock.
+//
+//   initTables()                                     builds the tables once (about a second)
+//   solve(cube, {maxLength, nodes, first})           {moves, nodes}: the shortest solution it found within maxLength
+//                                                    moves and `nodes` search nodes; with `first`, the first one
 
 import { BASIC, Cube } from './cube.mjs';
 
-const Cnk = (n,k) => { if(n<k)return 0; if(k>n/2)k=n-k; let s=1; for(let i=n,j=1;i!==n-k;i--,j++){s*=i;s/=j} return s; };
-const factorial = n => { let r=1; for(let i=2;i<=n;i++)r*=i; return r; };
-const rotateLeft=(a,l,r)=>{const t=a[l];for(let i=l;i<r;i++)a[i]=a[i+1];a[r]=t};
-const rotateRight=(a,l,r)=>{const t=a[r];for(let i=r;i>l;i--)a[i]=a[i-1];a[l]=t};
-function permutationIndex(corners,start,end,fromEnd=false){const maxOur=end-start,maxB=factorial(maxOur+1),maxAll=corners?7:11,name=corners?'cp':'ep',our=new Array(maxOur+1).fill(0);return{set(cube,index){for(let i=0;i<=maxOur;i++)our[i]=i+start;let b=index%maxB,a=(index/maxB)|0,perm=cube[name];for(let i=0;i<=maxAll;i++)perm[i]=-1;for(let j=1;j<=maxOur;j++){let k=b%(j+1);b=(b/(j+1))|0;while(k-->0)rotateRight(our,0,j)}let x=maxOur;if(fromEnd){for(let j=0;j<=maxAll;j++){const c=Cnk(maxAll-j,x+1);if(a-c>=0){perm[j]=our[maxOur-x];a-=c;x--}}}else{for(let j=maxAll;j>=0;j--){const c=Cnk(j,x+1);if(a-c>=0){perm[j]=our[x];a-=c;x--}}}return cube},get(cube){const perm=cube[name];for(let i=0;i<=maxOur;i++)our[i]=-1;let a=0,b=0,x=0;if(fromEnd){for(let j=maxAll;j>=0;j--){if(start<=perm[j]&&perm[j]<=end){a+=Cnk(maxAll-j,x+1);our[maxOur-x]=perm[j];x++}}}else{for(let j=0;j<=maxAll;j++){if(start<=perm[j]&&perm[j]<=end){a+=Cnk(j,x+1);our[x]=perm[j];x++}}}for(let j=maxOur;j>=0;j--){let k=0;while(our[j]!==start+j){rotateLeft(our,0,j);k++}b=(j+1)*b+k}return a*maxB+b}}}
-function orientationIndex(name,size,sum){return{set(cube,index){let parity=0;for(let i=size-1;i>=0;i--){const v=index%(sum+1);index=(index/(sum+1))|0;cube[name][i]=v;parity+=v}cube[name][size-1]=(sum-parity%(sum+1))%(sum+1);return cube},get(cube){let idx=0;for(let i=0;i<cube[name].length-1;i++)idx=(sum+1)*idx+cube[name][i];return idx}}}
-const COORD={flip:orientationIndex('eo',12,1),twist:orientationIndex('co',8,2),slice:permutationIndex(false,8,11,true),corner:permutationIndex(true,0,7),edge6:permutationIndex(false,0,5),edge6other:permutationIndex(false,6,11)};
-const N_TWIST=2187,N_FLIP=2048,N_SLICE=495,N_URF=40320,N_EDGE6=665280,N_MOVES=18;
-let tables=null;
-const mod3=m=>m%3;
-const mul=(a,b)=>new Cube({cp:a.cp.map((_,i)=>a.cp[b.cp[i]]),co:a.co.map((_,i)=>(a.co[b.cp[i]]+b.co[i])%3),ep:a.ep.map((_,i)=>a.ep[b.ep[i]]),eo:a.eo.map((_,i)=>(a.eo[b.ep[i]]+b.eo[i])%2)});
-const BASIC18=[];for(const face of BASIC){BASIC18.push(face,mul(face,face),mul(mul(face,face),face))}
-function prune(a,b){let d=0;while(d<a.length&&a[d]!==255)d++;return d}
-function buildMoveTable(coord,size){const t=new Uint16Array(size*N_MOVES);for(let i=0;i<size;i++){const cube=coord.set(new Cube(),i);for(let m=0;m<N_MOVES;m++)t[i*N_MOVES+m]=coord.get(mul(cube,BASIC18[m]))}return t}
-function buildPrune(t1,n1,t2,n2){const n=n1*n2,p=new Uint8Array(n);p.fill(255);p[0]=0;const q=new Uint32Array(n);q[0]=0;let h=0,k=1;while(h<k){const s=q[h++],d=p[s]+1,a=(s/n2)|0,b=s%n2;for(let m=0;m<N_MOVES;m++){const x=t1[a*N_MOVES+m],y=t2[b*N_MOVES+m],v=x*n2+y;if(p[v]===255){p[v]=d;q[k++]=v}}}return p}
-export function initTables(){if(tables)return;const tw=buildMoveTable(COORD.twist,N_TWIST),fl=buildMoveTable(COORD.flip,N_FLIP),sl=buildMoveTable(COORD.slice,N_SLICE),cr=buildMoveTable(COORD.corner,N_URF),e1=buildMoveTable(COORD.edge6,N_EDGE6),e2=buildMoveTable(COORD.edge6other,N_EDGE6);tables={tw,fl,sl,cr,e1,e2,pt:buildPrune(tw,N_TWIST,sl,N_SLICE),pf:buildPrune(fl,N_FLIP,sl,N_SLICE),pc:buildPrune(cr,N_URF,sl,N_SLICE),pe:buildPrune(e1,N_EDGE6,e2,N_EDGE6)}}
-export function solve(cube,{maxLength=22,nodes=Infinity,first=false}={}){initTables();let spent=0,stop=false,best=null,bestLen=maxLength+1;const path=[];const {tw,fl,sl,cr,e1,e2,pt,pf,pc,pe}=tables;const tw0=COORD.twist.get(cube),fl0=COORD.flip.get(cube),sl0=COORD.slice.get(cube),cr0=COORD.corner.get(cube),e10=COORD.edge6.get(cube),e20=COORD.edge6other.get(cube);const lastFace=m=>Math.floor(m/3);
-function dfs(depth,todo,twv,flv,slv,crv,e1v,e2v,last){if(++spent>nodes){stop=true;return}const h=Math.max(pt[twv*N_SLICE+slv],pf[flv*N_SLICE+slv],pc[crv*N_SLICE+slv],pe[e1v*N_EDGE6+e2v]);if(h>todo)return;if(todo===0){if(twv||flv||slv||crv||e1v||e2v)return;const candidate=path.slice(0,depth);if(!best||candidate.length<bestLen){best=candidate;bestLen=candidate.length;if(first)stop=true}return}for(let m=0;m<18;m++){const face=lastFace(m);if(face===last)continue;if(last!==-1&&face<last&&((last-face)===3))continue;path[depth]=m;dfs(depth+1,todo-1,tw[twv*18+m],fl[flv*18+m],sl[slv*18+m],cr[crv*18+m],e1[e1v*18+m],e2[e2v*18+m],face);if(stop)return}}
-for(let depth=Math.max(pt[tw0*N_SLICE+sl0],pf[fl0*N_SLICE+sl0],pc[cr0*N_SLICE+sl0],pe[e10*N_EDGE6+e20]);depth<=maxLength&&!stop;depth++)dfs(0,depth,tw0,fl0,sl0,cr0,e10,e20,-1);return{moves:best,nodes:Math.min(spent,nodes)}}
+// ---------------------------------------------------------------- coordinates (cubejs's Include)
+
+const Cnk = (n, k) => {
+  if (n < k) return 0;
+  if (k > n / 2) k = n - k;
+  let s = 1;
+  for (let i = n, j = 1; i !== n - k; i--, j++) {
+    s *= i;
+    s /= j;
+  }
+  return s;
+};
+const factorial = (n) => {
+  let r = 1;
+  for (let i = 2; i <= n; i++) r *= i;
+  return r;
+};
+const rotateLeft = (a, l, r) => {
+  const t = a[l];
+  for (let i = l; i < r; i++) a[i] = a[i + 1];
+  a[r] = t;
+};
+const rotateRight = (a, l, r) => {
+  const t = a[r];
+  for (let i = r; i > l; i--) a[i] = a[i - 1];
+  a[l] = t;
+};
+
+/** cubejs's permutationIndex: {get(cube), set(cube, index)} for cubies. */
+function permutationIndex(corners, start, end, fromEnd = false) {
+  const maxOur = end - start, maxB = factorial(maxOur + 1), maxAll = corners ? 7 : 11;
+  const name = corners ? 'cp' : 'ep', our = new Array(maxOur + 1).fill(0);
+  return {
+    set(cube, index) {
+      for (let i = 0; i <= maxOur; i++) our[i] = i + start;
+      let b = index % maxB, a = (index / maxB) | 0, perm = cube[name];
+      for (let i = 0; i <= maxAll; i++) perm[i] = -1;
+      for (let j = 1; j <= maxOur; j++) { let k = b % (j + 1); b = (b / (j + 1)) | 0; while (k-- > 0) rotateRight(our, 0, j); }
+      let x = maxOur;
+      if (fromEnd) for (let j = 0; j <= maxAll; j++) { const c = Cnk(maxAll - j, x + 1); if (a - c >= 0) { perm[j] = our[maxOur - x]; a -= c; x--; } }
+      else for (let j = maxAll; j >= 0; j--) { const c = Cnk(j, x + 1); if (a - c >= 0) { perm[j] = our[x]; a -= c; x--; } }
+      return cube;
+    },
+    get(cube) {
+      const perm = cube[name]; for (let i = 0; i <= maxOur; i++) our[i] = -1;
+      let a = 0, b = 0, x = 0;
+      if (fromEnd) for (let j = maxAll; j >= 0; j--) if (start <= perm[j] && perm[j] <= end) { a += Cnk(maxAll - j, x + 1); our[maxOur - x] = perm[j]; x++; }
+      else for (let j = 0; j <= maxAll; j++) if (start <= perm[j] && perm[j] <= end) { a += Cnk(j, x + 1); our[x] = perm[j]; x++; }
+      for (let j = maxOur; j >= 0; j--) { let k = 0; while (our[j] !== start + j) { rotateLeft(our, 0, j); k++; } b = (j + 1) * b + k; }
+      return a * maxB + b;
+    },
+  };
+}
+
+const COORD = {
+  twist: { set(c, twist) { let parity = 0; for (let i = 6; i >= 0; i--) { const ori = twist % 3; twist = (twist / 3) | 0; c.co[i] = ori; parity += ori; } c.co[7] = (3 - (parity % 3)) % 3; return c; }, get(c) { let v = 0; for (let i = 0; i <= 6; i++) v = 3 * v + c.co[i]; return v; } },
+  flip: { set(c, flip) { let parity = 0; for (let i = 10; i >= 0; i--) { const ori = flip % 2; flip = (flip / 2) | 0; c.eo[i] = ori; parity += ori; } c.eo[11] = (2 - (parity % 2)) % 2; return c; }, get(c) { let v = 0; for (let i = 0; i <= 10; i++) v = 2 * v + c.eo[i]; return v; } },
+  URFtoDLF: permutationIndex(true, 0, 5), URtoUL: permutationIndex(false, 0, 2), UBtoDF: permutationIndex(false, 3, 5), URtoDF: permutationIndex(false, 0, 5), FRtoBR: permutationIndex(false, 8, 11, true),
+};
+const cornerParity = c => { let s = 0; for (let i = 7; i >= 1; i--) for (let j = i - 1; j >= 0; j--) if (c.cp[j] > c.cp[i]) s++; return s % 2; };
+const N_TWIST=2187, N_FLIP=2048, N_FRtoBR=11880, N_SLICE1=495, N_SLICE2=24, N_URFtoDLF=20160, N_URtoDF=20160, N_URtoUL=1320, N_UBtoDF=1320, N_PARITY=2;
+const PARITY_MOVE=[[1,0,1,1,0,1,1,0,1,1,0,1,1,0,1,1,0,1],[0,1,0,0,1,0,0,1,0,0,1,0,0,1,0,0,1,0]];
+const MOVES2=[0,1,2,4,7,9,10,11,13,16], IN_MOVES2=new Uint8Array(18); for(const m of MOVES2) IN_MOVES2[m]=1;
+const NEXT1=Array.from({length:7},(_,last)=>{const out=[];for(let face=0;face<6;face++)if(last===6||(face!==last&&face!==last-3))for(let p=0;p<3;p++)out.push(face*3+p);return Int8Array.from(out)});
+const NEXT2=Array.from({length:7},(_,last)=>Int8Array.from(MOVES2.filter(m=>last===6||(((m/3)|0)!==last&&((m/3)|0)!==last-3))));
+const T={};
+function moveTable(corners,coord,size){const table=new Int32Array(size*18),cube=new Cube(),apply=corners?'cornerMultiply':'edgeMultiply';for(let i=0;i<size;i++){COORD[coord].set(cube,i);for(let j=0;j<6;j++){for(let k=0;k<3;k++){cube[apply](BASIC[j]);table[i*18+j*3+k]=COORD[coord].get(cube)}cube[apply](BASIC[j])}}return table}
+function pruningTable(size,moves,next){const table=new Uint8Array(size).fill(255);table[0]=0;let done=1;for(let depth=0;done<size;depth++)for(let i=0;i<size;i++)if(table[i]===depth)for(const m of moves){const j=next(i,m);if(table[j]===255){table[j]=depth+1;done++}}return table}
+export function initTables(){if(T.ready)return;T.twist=moveTable(true,'twist',N_TWIST);T.flip=moveTable(false,'flip',N_FLIP);T.FRtoBR=moveTable(false,'FRtoBR',N_FRtoBR);T.URFtoDLF=moveTable(true,'URFtoDLF',N_URFtoDLF);T.URtoDF=moveTable(false,'URtoDF',N_URtoDF);T.URtoUL=moveTable(false,'URtoUL',N_URtoUL);T.UBtoDF=moveTable(false,'UBtoDF',N_UBtoDF);T.merge=new Int32Array(336*336);const a=new Cube(),b=new Cube();for(let x=0;x<336;x++)for(let y=0;y<336;y++){COORD.URtoUL.set(a,x);COORD.UBtoDF.set(b,y);let v=0;for(let i=0;i<8;i++)if(a.ep[i]!==-1){if(b.ep[i]!==-1){v=-1;break}b.ep[i]=a.ep[i]}T.merge[x*336+y]=v===-1?-1:COORD.URtoDF.get(b)}const all=Array.from({length:18},(_,m)=>m);T.sliceTwist=pruningTable(N_SLICE1*N_TWIST,all,(i,m)=>{const s=i%N_SLICE1,t=(i/N_SLICE1)|0;return T.twist[t*18+m]*N_SLICE1+((T.FRtoBR[s*24*18+m]/24)|0)});T.sliceFlip=pruningTable(N_SLICE1*N_FLIP,all,(i,m)=>{const s=i%N_SLICE1,f=(i/N_SLICE1)|0;return T.flip[f*18+m]*N_SLICE1+((T.FRtoBR[s*24*18+m]/24)|0)});T.sliceURFtoDLFParity=pruningTable(N_SLICE2*N_URFtoDLF*N_PARITY,MOVES2,(i,m)=>{const p=i%2,s=((i/2)|0)%N_SLICE2,c=((i/2/N_SLICE2)|0);return(T.URFtoDLF[c*18+m]*N_SLICE2+T.FRtoBR[s*18+m])*2+PARITY_MOVE[p][m]});T.sliceURtoDFParity=pruningTable(N_SLICE2*N_URtoDF*N_PARITY,MOVES2,(i,m)=>{const p=i%2,s=((i/2)|0)%N_SLICE2,c=((i/2/N_SLICE2)|0);return(T.URtoDF[c*18+m]*N_SLICE2+T.FRtoBR[s*18+m])*2+PARITY_MOVE[p][m]});T.ready=true}
+/** First, or shortest within budget, two-phase solution. */
+export function solve(cube,{maxLength=22,nodes=Infinity,first=false}={}){initTables();const flip0=COORD.flip.get(cube),twist0=COORD.twist.get(cube),fr0=COORD.FRtoBR.get(cube),slice0=(fr0/24)|0,parity0=cornerParity(cube),c0=COORD.URFtoDLF.get(cube),u0=COORD.URtoUL.get(cube),b0=COORD.UBtoDF.get(cube);const path=new Int8Array(64);let best=null,bestLen=maxLength+1,spent=0,stop=false;const dist1=(f,t,s)=>Math.max(T.sliceFlip[N_SLICE1*f+s],T.sliceTwist[N_SLICE1*t+s]);const dist2=(u,c,f,p)=>Math.max(T.sliceURtoDFParity[(N_SLICE2*u+f)*2+p],T.sliceURFtoDLFParity[(N_SLICE2*c+f)*2+p]);
+function phase2(depth,togo,u,c,f,p,last){if(++spent>nodes){stop=true;return false}if(togo===0)return dist2(u,c,f,p)===0;if(dist2(u,c,f,p)>togo)return false;for(const m of NEXT2[last]){path[depth]=m;if(phase2(depth+1,togo-1,T.URtoDF[u*18+m],T.URFtoDLF[c*18+m],T.FRtoBR[f*18+m],PARITY_MOVE[p][m],(m/3)|0))return true;if(stop)return false}return false}
+function startPhase2(d1){let c=c0,f=fr0,p=parity0,u=u0,b=b0;for(let i=0;i<d1;i++){const m=path[i];c=T.URFtoDLF[c*18+m];f=T.FRtoBR[f*18+m];p=PARITY_MOVE[p][m];u=T.URtoUL[u*18+m];b=T.UBtoDF[b*18+m]}const ud=T.merge[u*336+b],last=d1===0?6:(path[d1-1]/3)|0,dmin=dist2(ud,c,f,p);for(let d2=dmin;d1+d2<bestLen;d2++)if(phase2(d1,d2,ud,c,f,p,last)){best=Array.from(path.subarray(0,d1+d2));bestLen=d1+d2;if(first)stop=true;return} }
+function phase1(depth,togo,flip,twist,slice,last){if(++spent>nodes){stop=true;return}if(togo===0){if(dist1(flip,twist,slice)===0&&(depth===0||!IN_MOVES2[path[depth-1]]))startPhase2(depth);return}if(dist1(flip,twist,slice)>togo)return;for(const m of NEXT1[last]){path[depth]=m;phase1(depth+1,togo-1,T.flip[flip*18+m],T.twist[twist*18+m],(T.FRtoBR[slice*24*18+m]/24)|0,(m/3)|0);if(stop)return}}
+for(let d1=0;d1<bestLen&&!stop;d1++)phase1(0,d1,flip0,twist0,slice0,6);return{moves:best,nodes:Math.min(spent,nodes)}}
