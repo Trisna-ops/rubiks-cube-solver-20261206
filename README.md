@@ -1,5 +1,9 @@
 # Rubik's Cube solver
 
+[![make.fun bounty](https://make.fun/badge/rubiks-cube-solver-01-run-20261206.svg)](https://make.fun/bounty/rubiks-cube-solver-01-run-20261206)
+[![Rank](https://make.fun/badge/rubiks-cube-solver-01-run-20261206/Trisna-ops/rubiks-cube-solver-20261206/rank.svg)](https://make.fun/bounty/rubiks-cube-solver-01-run-20261206)
+[![Reward](https://make.fun/badge/rubiks-cube-solver-01-run-20261206/Trisna-ops/rubiks-cube-solver-20261206/reward.svg)](https://make.fun/bounty/rubiks-cube-solver-01-run-20261206)
+
 Deterministic Kociemba two-phase 3×3 solver written in JavaScript modules with a `main.ts` entrypoint for make.fun's `program/v1` harness.
 
 ## Approach
@@ -12,4 +16,4 @@ MIT. The cube model and two-phase implementation derive from cubejs 1.3.2; see `
 
 ## make.fun
 
-Competition slug: `rubiks-cube-solver-01-run-20261206`.
+[Build the best Rubik's Cube solver, 6 December 2026](https://make.fun/bounty/rubiks-cube-solver-01-run-20261206).
