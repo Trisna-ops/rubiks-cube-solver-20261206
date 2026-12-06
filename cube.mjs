@@ -60,94 +60,13 @@ export class Cube {
     this.ep = o ? o.ep.slice() : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
     this.eo = o ? o.eo.slice() : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   }
-
-  clone() {
-    return new Cube(this);
-  }
-
-  /** This cube times `m` (a BASIC turn or any cube), restricted to the corners. */
-  cornerMultiply(m) {
-    const cp = new Array(8);
-    const co = new Array(8);
-    for (let to = 0; to < 8; to++) {
-      const from = m.cp[to];
-      cp[to] = this.cp[from];
-      co[to] = (this.co[from] + m.co[to]) % 3;
-    }
-    this.cp = cp;
-    this.co = co;
-    return this;
-  }
-
-  /** This cube times `m`, restricted to the edges. */
-  edgeMultiply(m) {
-    const ep = new Array(12);
-    const eo = new Array(12);
-    for (let to = 0; to < 12; to++) {
-      const from = m.ep[to];
-      ep[to] = this.ep[from];
-      eo[to] = (this.eo[from] + m.eo[to]) % 2;
-    }
-    this.ep = ep;
-    this.eo = eo;
-    return this;
-  }
-
-  /** Applies move number `m` (power 0 quarter, 1 half, 2 inverse quarter). */
-  turn(m) {
-    const face = BASIC[(m / 3) | 0];
-    for (let k = 0; k <= m % 3; k++) this.cornerMultiply(face).edgeMultiply(face);
-    return this;
-  }
-
-  apply(moves) {
-    for (const m of moves) this.turn(m);
-    return this;
-  }
-
-  isSolved() {
-    for (let i = 0; i < 8; i++) if (this.cp[i] !== i || this.co[i] !== 0) return false;
-    for (let i = 0; i < 12; i++) if (this.ep[i] !== i || this.eo[i] !== 0) return false;
-    return true;
-  }
-
-  toFacelets() {
-    const out = new Array(54);
-    for (let i = 0; i < 6; i++) out[9 * i + 4] = FACES[i];
-    for (let i = 0; i < 8; i++) for (let n = 0; n < 3; n++) out[CORNER_FACELET[i][(n + this.co[i]) % 3]] = CORNER_COLOR[this.cp[i]][n];
-    for (let i = 0; i < 12; i++) for (let n = 0; n < 2; n++) out[EDGE_FACELET[i][(n + this.eo[i]) % 2]] = EDGE_COLOR[this.ep[i]][n];
-    return out.join('');
-  }
-
-  static fromFacelets(s) {
-    if (typeof s !== 'string' || !/^[URFDLB]{54}$/.test(s)) return null;
-    for (let i = 0; i < 6; i++) if (s[9 * i + 4] !== FACES[i]) return null;
-    const c = new Cube();
-    const seenC = new Set();
-    for (let i = 0; i < 8; i++) {
-      let ori = 0;
-      while (ori < 3 && s[CORNER_FACELET[i][ori]] !== 'U' && s[CORNER_FACELET[i][ori]] !== 'D') ori++;
-      if (ori === 3) return null;
-      const col1 = s[CORNER_FACELET[i][(ori + 1) % 3]];
-      const col2 = s[CORNER_FACELET[i][(ori + 2) % 3]];
-      const j = CORNER_COLOR.findIndex((cc) => cc[0] === s[CORNER_FACELET[i][ori]] && cc[1] === col1 && cc[2] === col2);
-      if (j < 0 || seenC.has(j)) return null;
-      seenC.add(j);
-      c.cp[i] = j;
-      c.co[i] = ori;
-    }
-    const seenE = new Set();
-    for (let i = 0; i < 12; i++) {
-      const a = s[EDGE_FACELET[i][0]];
-      const b = s[EDGE_FACELET[i][1]];
-      let j = EDGE_COLOR.findIndex((ec) => ec[0] === a && ec[1] === b);
-      let o = 0;
-      if (j < 0) { j = EDGE_COLOR.findIndex((ec) => ec[0] === b && ec[1] === a); o = 1; }
-      if (j < 0 || seenE.has(j)) return null;
-      seenE.add(j); c.ep[i] = j; c.eo[i] = o;
-    }
-    return c.toFacelets() === s ? c : null;
-  }
+  clone() { return new Cube(this); }
+  cornerMultiply(m) { const cp=new Array(8),co=new Array(8);for(let to=0;to<8;to++){const from=m.cp[to];cp[to]=this.cp[from];co[to]=(this.co[from]+m.co[to])%3;}this.cp=cp;this.co=co;return this; }
+  edgeMultiply(m) { const ep=new Array(12),eo=new Array(12);for(let to=0;to<12;to++){const from=m.ep[to];ep[to]=this.ep[from];eo[to]=(this.eo[from]+m.eo[to])%2;}this.ep=ep;this.eo=eo;return this; }
+  turn(m) { const face=BASIC[(m/3)|0];for(let k=0;k<=m%3;k++)this.cornerMultiply(face).edgeMultiply(face);return this; }
+  apply(moves) { for(const m of moves)this.turn(m);return this; }
+  isSolved() { for(let i=0;i<8;i++)if(this.cp[i]!==i||this.co[i]!==0)return false;for(let i=0;i<12;i++)if(this.ep[i]!==i||this.eo[i]!==0)return false;return true; }
+  toFacelets() { const out=new Array(54);for(let i=0;i<6;i++)out[9*i+4]=FACES[i];for(let i=0;i<8;i++)for(let n=0;n<3;n++)out[CORNER_FACELET[i][(n+this.co[i])%3]]=CORNER_COLOR[this.cp[i]][n];for(let i=0;i<12;i++)for(let n=0;n<2;n++)out[EDGE_FACELET[i][(n+this.eo[i])%2]]=EDGE_COLOR[this.ep[i]][n];return out.join(''); }
+  static fromFacelets(s) { if(typeof s!=='string'||!/^[URFDLB]{54}$/.test(s))return null;for(let i=0;i<6;i++)if(s[9*i+4]!==FACES[i])return null;const c=new Cube(),seenC=new Set();for(let i=0;i<8;i++){let ori=0;while(ori<3&&s[CORNER_FACELET[i][ori]]!=='U'&&s[CORNER_FACELET[i][ori]]!=='D')ori++;if(ori===3)return null;const col1=s[CORNER_FACELET[i][(ori+1)%3]],col2=s[CORNER_FACELET[i][(ori+2)%3]],j=CORNER_COLOR.findIndex(cc=>cc[0]===s[CORNER_FACELET[i][ori]]&&cc[1]===col1&&cc[2]===col2);if(j<0||seenC.has(j))return null;seenC.add(j);c.cp[i]=j;c.co[i]=ori;}const seenE=new Set();for(let i=0;i<12;i++){const a=s[EDGE_FACELET[i][0]],b=s[EDGE_FACELET[i][1]];let j=EDGE_COLOR.findIndex(ec=>ec[0]===a&&ec[1]===b),o=0;if(j<0){j=EDGE_COLOR.findIndex(ec=>ec[0]===b&&ec[1]===a);o=1;}if(j<0||seenE.has(j))return null;seenE.add(j);c.ep[i]=j;c.eo[i]=o;}return c.toFacelets()===s?c:null; }
 }
-
-export const moveName = (m) => FACES[(m / 3) | 0] + ['', '2', "'"][m % 3];
+export const moveName=m=>FACES[(m/3)|0]+['','2',"'"][m%3];
